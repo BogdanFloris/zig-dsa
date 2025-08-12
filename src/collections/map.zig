@@ -1,7 +1,6 @@
 const std = @import("std");
+const hash = std.hash;
 const Allocator = std.mem.Allocator;
-
-const Size = u32;
 
 pub fn Entry(comptime K: type, comptime V: type) type {
     return struct {
@@ -19,13 +18,30 @@ pub fn Entry(comptime K: type, comptime V: type) type {
 
 pub fn HashMap(comptime K: type, comptime V: type) type {
     return struct {
-        size: Size = 0,
-        capacity: Size = 0,
+        size: usize = 0,
+        capacity: usize = 0,
         table: ?[*]Slot = null,
         allocator: Allocator,
 
         const Self = @This();
         const Slot = Entry(K, V);
+
+        fn hashFirst(self: Self, key: K) usize {
+            const h = hash.Wyhash.hash(0, std.mem.asBytes(&key));
+            return @intCast(h % self.capacity);
+        }
+
+        fn hashSecond(self: Self, key: K) usize {
+            const h = hash.Wyhash.hash(1, std.mem.asBytes(&key));
+            const step: usize = @intCast(h % (self.capacity - 1)); // avoids 0
+            return step + 1;
+        }
+
+        fn probe(self: Self, key: K, attempt: usize) usize {
+            const h1 = self.hashFirst(key);
+            const h2 = self.hashSecond(key);
+            return (h1 + attempt * h2) % self.capacity;
+        }
 
         pub fn init(allocator: Allocator) Self {
             return Self{
@@ -33,7 +49,7 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
             };
         }
 
-        pub fn initWithCapacity(allocator: Allocator, capacity: Size) !Self {
+        pub fn initWithCapacity(allocator: Allocator, capacity: usize) !Self {
             const table = try allocator.alloc(Slot, capacity);
 
             return Self {
