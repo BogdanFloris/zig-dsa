@@ -1,12 +1,19 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-pub const Size = u32;
+const Size = u32;
 
 pub fn Entry(comptime K: type, comptime V: type) type {
     return struct {
+        const Fingerprint = enum(u2) {
+            free = 0,
+            tombstone = 1,
+            occupied = 2,
+        };
+
         k: K,
         v: V,
+        fingerprint: Fingerprint = .free,
     };
 }
 
