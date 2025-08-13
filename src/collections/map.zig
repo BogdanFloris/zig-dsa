@@ -1,6 +1,14 @@
 const std = @import("std");
 const hash = std.hash;
+const math = std.math;
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
+
+const MAX_LOAD_PERCENTAGE = 80;
+
+const MapError = error{
+    CannotGrow,
+};
 
 pub fn Entry(comptime K: type, comptime V: type) type {
     return struct {
@@ -20,11 +28,12 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
     return struct {
         size: usize = 0,
         capacity: usize = 0,
-        table: ?[*]Slot = null,
+        min_capacity: usize = 8, // capacity of the initial grow
+        entries: ?[*]MapEntry = null,
         allocator: Allocator,
 
         const Self = @This();
-        const Slot = Entry(K, V);
+        const MapEntry = Entry(K, V);
 
         fn hashFirst(self: Self, key: K) usize {
             const h = hash.Wyhash.hash(0, std.mem.asBytes(&key));
@@ -50,19 +59,72 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
         }
 
         pub fn initWithCapacity(allocator: Allocator, capacity: usize) !Self {
-            const table = try allocator.alloc(Slot, capacity);
+            const entries = try allocator.alloc(MapEntry, capacity);
 
-            return Self {
+            for (entries) |*entry| {
+                entry.fingerprint = .free;
+            }
+
+            return Self{
                 .allocator = allocator,
                 .capacity = capacity,
-                .table = table.ptr,
+                .entries = entries.ptr,
             };
         }
 
+        pub fn putAssumeCapacity(self: *Self, key: K, value: V) !void {
+            if (self.shouldGrow()) {
+                // grow
+            }
+
+            const entries = self.entries.?;
+            var attempt: usize = 0;
+            var first_available: ?usize = null;
+            while (attempt < self.capacity) {
+                const index = self.probe(key, attempt);
+                const entry = &entries[index];
+
+                switch (entry.fingerprint) {
+                    .free => {
+                        const insert_at = first_available orelse index;
+                        entries[insert_at] = .{ .k = key, .v = value, .fingerprint = .occupied };
+                        self.size += 1;
+                        return;
+                    },
+                    .tombstone => {
+                        // Remember first tombstone, but continue
+                        if (first_available == null) first_available = index;
+                    },
+                    .occupied => {
+                        if (std.meta.eql(entry.k, key)) {
+                            entry.v = value;
+                            return;
+                        }
+                    }
+                }
+
+                attempt += 1;
+            }
+
+            unreachable;
+        }
+
         pub fn deinit(self: *Self) void {
-            if (self.table == null) return;
-            self.allocator.free(self.table.?[0..self.capacity]);
+            if (self.entries == null) return;
+            self.allocator.free(self.entries.?[0..self.capacity]);
             self.* = undefined;
+        }
+
+        fn shouldGrow(self: Self) bool {
+            if (self.entries == null) return true;
+            return self.size * 100 / self.capacity > MAX_LOAD_PERCENTAGE;
+        }
+
+        fn capacityForSize(self: Self) MapError!usize {
+            assert(self.entries != null);
+            var new_capacity = self.size * 100 / self.capacity + 1;
+            new_capacity = math.ceilPowerOfTwo(usize, new_capacity) catch return .CannotGrow;
+            return new_capacity;
         }
     };
 }
@@ -72,9 +134,15 @@ const testing = std.testing;
 test "basic usage" {
     var map = HashMap(u32, u32).init(testing.allocator);
     defer map.deinit();
+
+    try testing.expect(map.shouldGrow());
 }
 
 test "init with capacity" {
     var map = try HashMap(u32, u32).initWithCapacity(testing.allocator, 4);
     defer map.deinit();
+
+    try testing.expect(!map.shouldGrow());
+
+    try map.putAssumeCapacity(1, 1);
 }
