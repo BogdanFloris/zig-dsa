@@ -72,11 +72,8 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
             };
         }
 
-        pub fn putAssumeCapacity(self: *Self, key: K, value: V) !void {
-            if (self.shouldGrow()) {
-                // grow
-            }
 
+        pub fn putAssumeCapacity(self: *Self, key: K, value: V) MapError!void {
             const entries = self.entries.?;
             var attempt: usize = 0;
             var first_available: ?usize = null;
@@ -106,7 +103,15 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
                 attempt += 1;
             }
 
-            unreachable;
+            return MapError.OutOfCapacity;
+        }
+
+        pub fn put(self: *Self, key: K, value: V) !void {
+            if (self.shouldGrow()) {
+                unreachable;
+            }
+
+            self.putAssumeCapacity(key, value) catch unreachable;
         }
 
         pub fn deinit(self: *Self) void {
