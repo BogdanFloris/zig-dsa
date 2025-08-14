@@ -113,7 +113,7 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
         }
 
         pub fn put(self: *Self, key: K, value: V) !void {
-            self.growIfNeeded(1);
+            try self.growIfNeeded(1);
             self.putAssumeCapacity(key, value) catch unreachable;
         }
 
