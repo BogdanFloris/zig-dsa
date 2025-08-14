@@ -97,7 +97,7 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
                             entry.v = value;
                             return;
                         }
-                    }
+                    },
                 }
 
                 attempt += 1;
@@ -125,11 +125,12 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
             return self.size * 100 / self.capacity > MAX_LOAD_PERCENTAGE;
         }
 
-        fn capacityForSize(self: Self) MapError!usize {
-            assert(self.entries != null);
-            var new_capacity = self.size * 100 / self.capacity + 1;
-            new_capacity = math.ceilPowerOfTwo(usize, new_capacity) catch return .CannotGrow;
-            return new_capacity;
+        fn capacityForSize(self: Self, size: usize) MapError!usize {
+            const needed = (size * 100 + MAX_LOAD_PERCENTAGE - 1) / MAX_LOAD_PERCENTAGE;
+            if (self.capacity == 0) {
+                return math.ceilPowerOfTwo(usize, @max(self.min_capacity, needed)) catch return MapError.CannotGrow;
+            }
+            return math.ceilPowerOfTwo(usize, @max(self.capacity * 2, needed)) catch return MapError.CannotGrow;
         }
     };
 }
