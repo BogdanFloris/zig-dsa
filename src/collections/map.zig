@@ -104,6 +104,10 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
             return null;
         }
 
+        pub fn contains(self: Self, key: K) bool {
+            return self.getIndex(key) != null;
+        }
+
         pub fn putAssumeCapacity(self: *Self, key: K, value: V) MapError!void {
             const entries = self.entries.?;
             var attempt: usize = 0;
