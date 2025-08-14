@@ -73,6 +73,11 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
             };
         }
 
+        pub fn get(self: Self, key: K) ?V {
+            _ = self;
+            _ = key;
+            unreachable;
+        }
 
         pub fn putAssumeCapacity(self: *Self, key: K, value: V) MapError!void {
             const entries = self.entries.?;
@@ -119,6 +124,41 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
             if (self.entries == null) return;
             self.allocator.free(self.entries.?[0..self.capacity]);
             self.* = undefined;
+        }
+
+        pub fn ensureTotalCapacity(self: *Self, new_size: usize) !void {
+            if (new_size > self.size) {
+                try self.growIfNeeded(new_size - self.size);
+            }
+        }
+
+        fn growIfNeeded(self: *Self, additional: usize) !void {
+            const new_size = self.size + additional;
+            const new_cap = try self.capacityForSize(new_size);
+
+            if (self.capacity > new_cap) return;
+
+            const new_entries = try self.allocator.alloc(MapEntry, new_cap);
+            for (new_entries) |*e| {
+                e.fingerprint = .free;
+            }
+
+            const old_entries = self.entries;
+            const old_cap = self.capacity;
+
+            self.entries = new_entries.ptr;
+            self.capacity = new_cap;
+            self.size = 0;
+
+            if (old_entries) |entries| {
+                for (0..old_cap) |i| {
+                    const e = entries[i];
+                    if (e.fingerprint == .occupied) {
+                        try self.putAssumeCapacity(e.k, e.v);
+                    }
+                }
+                self.allocator.free(entries[0..old_cap]);
+            }
         }
 
         fn shouldGrow(self: Self) bool {
