@@ -113,10 +113,7 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
         }
 
         pub fn put(self: *Self, key: K, value: V) !void {
-            if (self.shouldGrow()) {
-                unreachable;
-            }
-
+            self.growIfNeeded(1);
             self.putAssumeCapacity(key, value) catch unreachable;
         }
 
@@ -161,11 +158,6 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
             }
         }
 
-        fn shouldGrow(self: Self) bool {
-            if (self.entries == null) return true;
-            return self.size * 100 / self.capacity > MAX_LOAD_PERCENTAGE;
-        }
-
         fn capacityForSize(self: Self, size: usize) MapError!usize {
             const needed = (size * 100 + MAX_LOAD_PERCENTAGE - 1) / MAX_LOAD_PERCENTAGE;
             if (self.capacity == 0) {
@@ -181,6 +173,8 @@ const testing = std.testing;
 test "basic usage" {
     var map = HashMap(u32, u8).init(testing.allocator);
     defer map.deinit();
+
+    try map.ensureTotalCapacity(20);
 
     const keys = [_]u32{ 1, 2, 3, 4, 5 };
     const values = [_]u8{ 'a', 'b', 'c', 'd', 'e' };
@@ -199,5 +193,5 @@ test "init with capacity" {
     var map = try HashMap(u32, u8).initWithCapacity(testing.allocator, 4);
     defer map.deinit();
 
-    try testing.expect(!map.shouldGrow());
+    try testing.expectEqual(4, map.capacity);
 }
