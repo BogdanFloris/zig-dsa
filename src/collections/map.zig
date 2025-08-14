@@ -74,9 +74,34 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
         }
 
         pub fn get(self: Self, key: K) ?V {
-            _ = self;
-            _ = key;
-            unreachable;
+            if (self.getIndex(key)) |idx| {
+                return self.entries.?[idx].v;
+            }
+            return null;
+        }
+
+        pub fn getIndex(self: Self, key: K) ?usize {
+            if (self.size == 0) return null;
+
+            const entries = self.entries.?;
+            var attempt: usize = 0;
+            while (attempt < self.capacity) {
+                const index = self.probe(key, attempt);
+                const entry = &entries[index];
+                switch (entry.fingerprint) {
+                    .free => return null,
+                    .tombstone => {},
+                    .occupied => {
+                        if (std.meta.eql(entry.k, key)) {
+                            return index;
+                        }
+                    }
+                }
+
+                attempt += 1;
+            }
+
+            return null;
         }
 
         pub fn putAssumeCapacity(self: *Self, key: K, value: V) MapError!void {
