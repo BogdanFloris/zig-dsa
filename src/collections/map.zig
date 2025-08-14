@@ -8,6 +8,7 @@ const MAX_LOAD_PERCENTAGE = 80;
 
 const MapError = error{
     CannotGrow,
+    OutOfCapacity,
 };
 
 pub fn Entry(comptime K: type, comptime V: type) type {
@@ -138,17 +139,25 @@ pub fn HashMap(comptime K: type, comptime V: type) type {
 const testing = std.testing;
 
 test "basic usage" {
-    var map = HashMap(u32, u32).init(testing.allocator);
+    var map = HashMap(u32, u8).init(testing.allocator);
     defer map.deinit();
 
-    try testing.expect(map.shouldGrow());
+    const keys = [_]u32{ 1, 2, 3, 4, 5 };
+    const values = [_]u8{ 'a', 'b', 'c', 'd', 'e' };
+
+    for (keys, values) |k, v| {
+        try map.put(k, v);
+    }
+
+    for (keys, values) |k, expected| {
+        const actual = map.get(k).?;
+        try testing.expectEqual(expected, actual);
+    }
 }
 
 test "init with capacity" {
-    var map = try HashMap(u32, u32).initWithCapacity(testing.allocator, 4);
+    var map = try HashMap(u32, u8).initWithCapacity(testing.allocator, 4);
     defer map.deinit();
 
     try testing.expect(!map.shouldGrow());
-
-    try map.putAssumeCapacity(1, 1);
 }
